@@ -1,0 +1,94 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: CompositeResourceDefinition
+metadata:
+  name: vpcnetworks.compute.gcp.example.org
+spec:
+  group: compute.gcp.example.org
+  names:
+    kind: VpcNetwork
+    plural: vpcnetworks
+  claimNames:
+    kind: VpcNetworkClaim
+    plural: vpcnetworkclaims
+  versions:
+    - name: v1alpha1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                projectId:
+                  type: string
+                  description: The ID of the project in which to provision resources.
+                region:
+                  type: string
+                  description: >-
+                    The region in which to provision resources. To stay within
+                    GCP Free Tier, use: us-west1, us-central1, or us-east1.
+                  default: us-central1
+                  enum:
+                    - us-west1
+                    - us-central1
+                    - us-east1
+                networkName:
+                  type: string
+                  description: The base name of the VPC network.
+                  default: my-vpc-network
+                routingMode:
+                  type: string
+                  description: The network routing mode.
+                  default: REGIONAL
+                  enum:
+                    - REGIONAL
+                    - GLOBAL
+                subnetName:
+                  type: string
+                  description: The base name of the subnetwork.
+                  default: my-subnet
+                ipCidrRange:
+                  type: string
+                  description: The primary IP CIDR range of the subnetwork.
+                  default: 10.0.0.0/24
+                privateIpGoogleAccess:
+                  type: boolean
+                  description: Enables private Google access on the subnetwork.
+                  default: true
+                sshSourceRanges:
+                  type: array
+                  description: Source IP ranges allowed to reach SSH (TCP/22).
+                  items:
+                    type: string
+                  default:
+                    - 0.0.0.0/0
+                sshTargetTags:
+                  type: array
+                  description: Instance tags the allow-ssh firewall applies to.
+                  items:
+                    type: string
+                  default:
+                    - ssh
+              required:
+                - projectId
+            status:
+              type: object
+              properties:
+                networkName:
+                  type: string
+                  description: Name of the created VPC network.
+                networkSelfLink:
+                  type: string
+                  description: URI of the created VPC network.
+                subnetName:
+                  type: string
+                  description: Name of the created subnetwork.
+                subnetIpCidr:
+                  type: string
+                  description: IP CIDR range of the created subnetwork.
+                natRouterName:
+                  type: string
+                  description: Name of the created Cloud Router.

@@ -1,0 +1,306 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: vpcnetworks.compute.gcp.example.org
+  labels:
+    provider: gcp
+    service: compute
+spec:
+  compositeTypeRef:
+    apiVersion: compute.gcp.example.org/v1alpha1
+    kind: VpcNetwork
+  resources:
+    - name: network
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta1
+        kind: Network
+        spec:
+          forProvider:
+            autoCreateSubnetworks: false
+            routingMode: REGIONAL
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        # Derive resource names from the claim namespace, claim name and base
+        # names so that deleting and re-creating the claim re-adopts them.
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.networkName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.routingMode
+          toFieldPath: spec.forProvider.routingMode
+        # Publish outputs back to the composite resource status.
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: status.networkName
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.selfLink
+          toFieldPath: status.networkSelfLink
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
+    - name: subnetwork
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta2
+        kind: Subnetwork
+        spec:
+          forProvider:
+            ipCidrRange: 10.0.0.0/24
+            privateIpGoogleAccess: true
+            region: us-central1
+            network: placeholder
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.subnetName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.ipCidrRange
+          toFieldPath: spec.forProvider.ipCidrRange
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.privateIpGoogleAccess
+          toFieldPath: spec.forProvider.privateIpGoogleAccess
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.networkName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: spec.forProvider.network
+        - type: ToCompositeFieldPath
+          fromFieldPath: metadata.name
+          toFieldPath: status.subnetName
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.ipCidrRange
+          toFieldPath: status.subnetIpCidr
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
+    - name: allow-ssh
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta2
+        kind: Firewall
+        spec:
+          forProvider:
+            direction: INGRESS
+            allow:
+              - protocol: tcp
+                ports:
+                  - "22"
+            sourceRanges:
+              - 0.0.0.0/0
+            targetTags:
+              - ssh
+            network: placeholder
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-allow-ssh"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.sshSourceRanges
+          toFieldPath: spec.forProvider.sourceRanges
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.sshTargetTags
+          toFieldPath: spec.forProvider.targetTags
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.networkName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: spec.forProvider.network
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
+    - name: allow-internal
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta2
+        kind: Firewall
+        spec:
+          forProvider:
+            direction: INGRESS
+            allow:
+              - protocol: tcp
+                ports:
+                  - "0-65535"
+              - protocol: udp
+                ports:
+                  - "0-65535"
+              - protocol: icmp
+            sourceRanges:
+              - 10.0.0.0/24
+            network: placeholder
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-allow-internal"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.ipCidrRange
+          toFieldPath: spec.forProvider.sourceRanges
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.networkName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: spec.forProvider.network
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
+    - name: router
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta2
+        kind: Router
+        spec:
+          forProvider:
+            region: us-central1
+            network: placeholder
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-router"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+              - fromFieldPath: spec.networkName
+            strategy: string
+            string:
+              fmt: "%s-%s-%s"
+          toFieldPath: spec.forProvider.network
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
+    - name: nat
+      base:
+        apiVersion: compute.gcp.upbound.io/v1beta2
+        kind: RouterNAT
+        spec:
+          forProvider:
+            region: us-central1
+            router: placeholder
+            natIpAllocateOption: AUTO_ONLY
+            sourceSubnetworkIpRangesToNat: ALL_SUBNETWORKS_ALL_IP_RANGES
+            project: placeholder
+          providerConfigRef:
+            name: gcp-provider-config
+      patches:
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-nat"
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.projectId
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: CombineFromComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-router"
+          toFieldPath: spec.forProvider.router
+        # Publish the router name as the NAT router output.
+        - type: CombineToComposite
+          combine:
+            variables:
+              - fromFieldPath: metadata.labels[crossplane.io/claim-namespace]
+              - fromFieldPath: metadata.labels[crossplane.io/claim-name]
+            strategy: string
+            string:
+              fmt: "%s-%s-router"
+          toFieldPath: status.natRouterName
+      readinessChecks:
+        - type: MatchString
+          fieldPath: status.atProvider.id
+          matchString: ".*"
