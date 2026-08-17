@@ -1,0 +1,123 @@
+---
+name: CD - GCP VPC Network (Apply)
+
+on:
+  workflow_dispatch:
+    inputs:
+
+      project_id:
+        description: GCP project ID
+        required: true
+        type: string
+
+      region:
+        description: "GCP region (Free Tier: us-west1, us-central1, us-east1)"
+        required: true
+        type: string
+        default: us-central1
+
+      network_name:
+        description: "Base name of the network. Network name becomes <namespace>-<claim-name>-<network-name>"
+        required: true
+        type: string
+        default: my-vpc-network
+
+      subnet_name:
+        description: "Base name of the subnet. Subnet name becomes <namespace>-<claim-name>-<subnet-name>"
+        required: true
+        type: string
+        default: my-subnet
+
+      claim_name:
+        description: "Claim name. Resource names become <namespace>-<claim-name>-<base>"
+        required: true
+        type: string
+
+      claim_namespace:
+        description: Namespace for the claim
+        required: true
+        type: string
+        default: default
+
+jobs:
+  apply:
+    name: Crossplane Apply
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p $HOME/.kube
+          echo "${{ secrets.KUBECONFIG }}" | base64 --decode > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+
+      - name: Install Crossplane Provider
+        run: kubectl apply -f provider/provider.yaml
+
+      - name: Wait for Provider
+        run: |
+          kubectl wait --for=condition=Healthy \
+            provider/upbound-provider-gcp-compute --timeout=300s
+
+      - name: Create GCP credentials secret
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          kubectl create secret generic gcp-creds \
+            --namespace crossplane-system \
+            --from-file=creds=<(printf '%s' "$GCP_SA_KEY") \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply ProviderConfig
+        run: |
+          sed -e "s/PROJECT_ID/${{ github.event.inputs.project_id }}/g" \
+            provider/provider-config.yaml | kubectl apply -f -
+
+      - name: Apply XRD and Composition
+        run: |
+          kubectl apply -f composition/xrd.yaml
+          kubectl apply -f composition/composition.yaml
+
+      - name: Apply Claim
+        run: |
+          sed -e "s/PROJECT_ID/${{ github.event.inputs.project_id }}/g" \
+            -e "s/REGION/${{ github.event.inputs.region }}/g" \
+            -e "s/NETWORK_NAME/${{ github.event.inputs.network_name }}/g" \
+            -e "s/SUBNET_NAME/${{ github.event.inputs.subnet_name }}/g" \
+            -e "s/CLAIM_NAME/${{ github.event.inputs.claim_name }}/g" \
+            -e "s/CLAIM_NAMESPACE/${{ github.event.inputs.claim_namespace }}/g" \
+            composition/claim.yaml | kubectl apply -f -
+
+      - name: Wait for Network Ready
+        run: |
+          kubectl wait --for=condition=Ready \
+            vpcnetworkclaims.compute.gcp.example.org/${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} --timeout=300s
+
+      - name: Show Network Details
+        run: |
+          kubectl get vpcnetworkclaims.compute.gcp.example.org \
+            ${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} \
+            -o jsonpath='Network: {.status.networkName}{"\n"}'
+          kubectl get vpcnetworkclaims.compute.gcp.example.org \
+            ${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} \
+            -o jsonpath='SelfLink: {.status.networkSelfLink}{"\n"}'
+          kubectl get vpcnetworkclaims.compute.gcp.example.org \
+            ${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} \
+            -o jsonpath='Subnet: {.status.subnetName}{"\n"}'
+          kubectl get vpcnetworkclaims.compute.gcp.example.org \
+            ${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} \
+            -o jsonpath='Subnet CIDR: {.status.subnetIpCidr}{"\n"}'
+          kubectl get vpcnetworkclaims.compute.gcp.example.org \
+            ${{ github.event.inputs.claim_name }} \
+            --namespace ${{ github.event.inputs.claim_namespace }} \
+            -o jsonpath='NAT Router: {.status.natRouterName}'
