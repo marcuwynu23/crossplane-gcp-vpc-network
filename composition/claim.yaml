@@ -1,0 +1,20 @@
+---
+# Example claim. Replace the placeholder values (or use the CI/CD workflow
+# which substitutes them automatically).
+apiVersion: compute.gcp.example.org/v1alpha1
+kind: VpcNetworkClaim
+metadata:
+  name: CLAIM_NAME
+  namespace: CLAIM_NAMESPACE
+spec:
+  projectId: PROJECT_ID
+  region: REGION
+  networkName: NETWORK_NAME
+  routingMode: REGIONAL
+  subnetName: SUBNET_NAME
+  ipCidrRange: 10.0.0.0/24
+  privateIpGoogleAccess: true
+  sshSourceRanges:
+    - 0.0.0.0/0
+  sshTargetTags:
+    - ssh

@@ -1,0 +1,99 @@
+---
+# Direct managed resource example (no Composition required).
+#
+# Replace PROJECT_ID and REGION, and give each resource a unique name. This
+# example provisions the full stack: network, subnet, firewalls, router, and
+# Cloud NAT.
+apiVersion: compute.gcp.upbound.io/v1beta1
+kind: Network
+metadata:
+  name: my-vpc-network
+spec:
+  forProvider:
+    project: PROJECT_ID
+    autoCreateSubnetworks: false
+    routingMode: REGIONAL
+  providerConfigRef:
+    name: gcp-provider-config
+---
+apiVersion: compute.gcp.upbound.io/v1beta2
+kind: Subnetwork
+metadata:
+  name: my-vpc-subnet
+spec:
+  forProvider:
+    project: PROJECT_ID
+    region: REGION
+    network: my-vpc-network
+    ipCidrRange: 10.0.0.0/24
+    privateIpGoogleAccess: true
+  providerConfigRef:
+    name: gcp-provider-config
+---
+apiVersion: compute.gcp.upbound.io/v1beta2
+kind: Firewall
+metadata:
+  name: my-vpc-allow-ssh
+spec:
+  forProvider:
+    project: PROJECT_ID
+    network: my-vpc-network
+    direction: INGRESS
+    allow:
+      - protocol: tcp
+        ports:
+          - "22"
+    sourceRanges:
+      - 0.0.0.0/0
+    targetTags:
+      - ssh
+  providerConfigRef:
+    name: gcp-provider-config
+---
+apiVersion: compute.gcp.upbound.io/v1beta2
+kind: Firewall
+metadata:
+  name: my-vpc-allow-internal
+spec:
+  forProvider:
+    project: PROJECT_ID
+    network: my-vpc-network
+    direction: INGRESS
+    allow:
+      - protocol: tcp
+        ports:
+          - "0-65535"
+      - protocol: udp
+        ports:
+          - "0-65535"
+      - protocol: icmp
+    sourceRanges:
+      - 10.0.0.0/24
+  providerConfigRef:
+    name: gcp-provider-config
+---
+apiVersion: compute.gcp.upbound.io/v1beta2
+kind: Router
+metadata:
+  name: my-vpc-router
+spec:
+  forProvider:
+    project: PROJECT_ID
+    region: REGION
+    network: my-vpc-network
+  providerConfigRef:
+    name: gcp-provider-config
+---
+apiVersion: compute.gcp.upbound.io/v1beta2
+kind: RouterNAT
+metadata:
+  name: my-vpc-nat
+spec:
+  forProvider:
+    project: PROJECT_ID
+    region: REGION
+    router: my-vpc-router
+    natIpAllocateOption: AUTO_ONLY
+    sourceSubnetworkIpRangesToNat: ALL_SUBNETWORKS_ALL_IP_RANGES
+  providerConfigRef:
+    name: gcp-provider-config
